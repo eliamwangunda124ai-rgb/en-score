@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EN Score — Worldwide Live Sports Scores</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            broadcast: {
+              bg: '#0B0F19',
+              surface: '#151C2C',
+              surfaceHover: '#1C253A',
+              border: '#232E45',
+              accent: '#10B981',
+              accentDark: '#059669',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0F19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #232E45;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* Hide scrollbar for horizontal tab bar on mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Score flash animation on live updates */
+    @keyframes scoreFlash {
+      0% { background-color: rgba(16, 185, 129, 0.35); transform: scale(1.06); }
+      100% { background-color: transparent; transform: scale(1); }
+    }
+    .score-updated {
+      animation: scoreFlash 1.4s ease-out;
+      border-radius: 6px;
+    }
+
+    /* Pulsing live dot */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.25); }
+    }
+    .live-dot {
+      animation: livePulse 1.5s infinite ease-in-out;
+    }
+
+    /* Toast entrance */
+    @keyframes slideInRight {
+      from { transform: translateX(110%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-broadcast-bg text-slate-100 font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200 overflow-x-hidden">
+
+  <!-- Top Broadcast Header -->
+  <header class="sticky top-0 z-40 bg-broadcast-bg/95 backdrop-blur-md border-b border-broadcast-border">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Left: Mobile Sidebar Toggle + Logo -->
+      <div class="flex items-center gap-3 shrink-0">
+        <button id="mobileSidebarToggle" aria-label="Toggle Menu" class="lg:hidden p-2 rounded-xl bg-broadcast-surface border border-broadcast-border text-slate-300 hover:text-white hover:bg-broadcast-surfaceHover transition">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <a href="#" onclick="resetFilters(); return false;" class="flex items-center gap-2.5 group">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition">
+            <i class="fa-solid fa-bolt text-slate-950 text-lg"></i>
+          </div>
+          <div class="leading-none">
+            <span class="font-black text-lg sm:text-xl tracking-tight text-white">EN <span class="text-broadcast-accent">Score</span></span>
+            <p class="hidden sm:block text-[10px] font-semibold uppercase tracking-widest text-slate-400 mt-0.5">Live Broadcast</p>
+          </div>
+        </a>
+      </div>
+
+      <!-- Center: Global Search Bar -->
+      <div class="flex-1 max-w-xl mx-2">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input
+            id="globalSearch"
+            type="text"
+            placeholder="Search teams, leagues, or matches..."
+            class="w-full bg-broadcast-surface border border-broadcast-border rounded-xl pl-10 pr-9 py-2 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-broadcast-accent focus:ring-1 focus:ring-broadcast-accent transition"
+          />
+          <button id="clearSearchBtn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs p-1">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Live Counter Badge + Notification Bell -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button id="quickLiveBtn" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition" title="Show Live Matches Only">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+          <span id="liveCountBadge">0 LIVE</span>
+        </button>
+
+        <button id="notifToggleBtn" class="relative p-2.5 rounded-xl bg-broadcast-surface border border-broadcast-border text-slate-300 hover:text-white hover:bg-broadcast-surfaceHover transition" title="Toggle Live Alerts">
+          <i class="fa-regular fa-bell text-sm"></i>
+          <span id="notifDot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Horizontal Sport Category Tabs -->
+    <div class="border-t border-broadcast-border/60 bg-broadcast-bg/80">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto no-scrollbar py-2.5" id="sportTabs">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex gap-6 relative">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"></div>
+
+    <!-- Collapsible Left Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-50 lg:z-auto w-72 shrink-0 bg-broadcast-bg lg:bg-transparent border-r lg:border-r-0 border-broadcast-border p-4 lg:p-0 overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col gap-5">
+      <div class="flex items-center justify-between lg:hidden mb-1">
+        <span class="font-bold text-white text-base">Menu & Standings</span>
+        <button id="closeSidebarBtn" class="p-2 rounded-lg text-slate-400 hover:text-white bg-broadcast-surface">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Favorites / Pinned Leagues -->
+      <div class="bg-broadcast-surface border border-broadcast-border rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-star text-amber-400"></i> Favorites
+          </h3>
+          <span id="favCountBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+        </div>
+        <div id="favoritesList" class="space-y-1.5 text-sm">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Pinned Leagues -->
+      <div class="bg-broadcast-surface border border-broadcast-border rounded-2xl p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-thumbtack text-broadcast-accent"></i> Top Leagues
+        </h3>
+        <div id="pinnedLeaguesList" class="space-y-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Quick Standings Preview -->
+      <div class="bg-broadcast-surface border border-broadcast-border rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-table-list text-broadcast-accent"></i> Quick Standings
+          </h3>
+        </div>
+        <select id="standingsLeagueSelect" class="w-full mb-3 bg-broadcast-bg border border-broadcast-border rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-broadcast-accent">
+          <option value="Premier League">🏴 Premier League</option>
+          <option value="CAF Champions League">🌍 CAF Champions League</option>
+          <option value="La Liga">🇪🇸 La Liga</option>
+          <option value="NBA">🇺🇸 NBA (East)</option>
+        </select>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-[10px] uppercase text-slate-400 border-b border-broadcast-border">
+              <tr>
+                <th class="py-1.5 pr-1">#</th>
+                <th class="py-1.5">Team</th>
+                <th class="py-1.5 text-center">P</th>
+                <th class="py-1.5 text-right">Pts</th>
+              </tr>
+            </thead>
+            <tbody id="standingsTableBody" class="divide-y divide-broadcast-border/50">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard Content -->
+    <main class="flex-1 min-w-0 space-y-6">
+
+      <!-- Featured Live Match Hero Banner -->
+      <section id="featuredHero" class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#162238] via-broadcast-surface to-[#0f172a] border border-broadcast-border p-5 sm:p-7 shadow-xl">
+        <!-- Populated by JS -->
+      </section>
+
+      <!-- Status Filter Pills & Controls Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap" id="statusFilterPills">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+          <span>Live simulation active</span>
+          <span class="text-slate-600">•</span>
+          <span id="lastUpdatedLabel">Just now</span>
+        </div>
+      </div>
+
+      <!-- Grouped Matches Container -->
+      <section id="matchesContainer" class="space-y-5">
+        <!-- Populated by JS -->
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Match Details Modal -->
+  <div id="matchModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+    <div id="matchModalBackdrop" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-2xl max-h-[90vh] bg-broadcast-surface border border-broadcast-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div id="modalHeader" class="p-5 border-b border-broadcast-border bg-gradient-to-b from-[#1a2438] to-broadcast-surface shrink-0">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="flex border-b border-broadcast-border bg-broadcast-bg/60 px-4 gap-2 shrink-0" id="modalTabs">
+        <button data-tab="timeline" class="modal-tab-btn px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-broadcast-accent text-white transition">Timeline</button>
+        <button data-tab="stats" class="modal-tab-btn px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white transition">Stats</button>
+        <button data-tab="h2h" class="modal-tab-btn px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white transition">Head-to-Head</button>
+        <button data-tab="lineups" class="modal-tab-btn px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-white transition">Lineups</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1 space-y-4">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Application Logic -->
+  <script>
+    /*************************************************************************
+     * EN Score — Data, State & Real-Time Simulation Engine
+     *************************************************************************/
+
+    const SPORTS = [
+      { id: 'All', label: 'All Sports', icon: 'fa-globe' },
+      { id: 'Football', label: 'Football', icon: 'fa-futbol' },
+      { id: 'Basketball', label: 'Basketball', icon: 'fa-basketball' },
+      { id: 'Tennis', label: 'Tennis', icon: 'fa-table-tennis-paddle-ball' },
+      { id: 'Cricket', label: 'Cricket', icon: 'fa-baseball-bat-ball' },
+      { id: 'American Football', label: 'NFL', icon: 'fa-football' },
+      { id: 'Formula 1', label: 'Formula 1', icon: 'fa-flag-checkered' },
+    ];
+
+    const STATUS_FILTERS = [
+      { id: 'All', label: 'All' },
+      { id: 'Live', label: 'Live', hasDot: true },
+      { id: 'Upcoming', label: 'Upcoming' },
+      { id: 'Finished', label: 'Finished' },
+    ];
+
+    // Sample worldwide matches covering Europe, Americas, Asia, and Africa (including CAF/Tanzania flavor)
+    const INITIAL_MATCHES = [
+      {
+        id: 'm1',
+        sport: 'Football',
+        league: 'Premier League',
+        country: 'England',
+        flag: '🏴',
+        featured: true,
+        status: 'Live',
+        minute: 67,
+        displayTime: "67'",
+        home: { name: 'Arsenal', short: 'ARS', color: '#EF4444', score: 2 },
+        away: { name: 'Man City', short: 'MCI', color: '#38BDF8', score: 1 },
+        momentum: 58,
+        events: [
+          { min: "14'", team: 'home', type: 'goal', player: 'B. Saka' },
+          { min: "38'", team: 'away', type: 'goal', player: 'E. Haaland' },
+          { min: "52'", team: 'home', type: 'yellow', player: 'D. Rice' },
+          { min: "61'", team: 'home', type: 'goal', player: 'M. Ødegaard' },
+        ],
+        stats: [
+          { label: 'Possession', home: '54%', away: '46%', homeVal: 54, awayVal: 46 },
+          { label: 'Shots on Target', home: '6', away: '4', homeVal: 6, awayVal: 4 },
+          { label: 'Total Shots', home: '13', away: '10', homeVal: 13, awayVal: 10 },
+          { label: 'Corners', home: '5', away: '3', homeVal: 5, awayVal: 3 },
+          { label: 'Fouls', home: '9', away: '11', homeVal: 9, awayVal: 11 },
+        ],
+        h2h: { homeWins: 4, draws: 3, awayWins: 3, recent: ['ARS 2-2 MCI', 'MCI 0-0 ARS', 'ARS 1-0 MCI'] },
+        lineups: {
+          home: ['Raya (GK)', 'White', 'Saliba', 'Gabriel', 'Timber', 'Rice', 'Partey', 'Ødegaard', 'Saka', 'Martinelli', 'Havertz'],
+          away: ['Ederson (GK)', 'Walker', 'Dias', 'Akanji', 'Gvardiol', 'Rodri', 'De Bruyne', 'Bernardo', 'Foden', 'Doku', 'Haaland']
+        }
+      },
+      {
+        id: 'm2',
+        sport: 'Football',
+        league: 'CAF Champions League',
+        country: 'Africa',
+        flag: '🌍',
+        status: 'Live',
+        minute: 74,
+        displayTime: "74'",
+        home: { name: 'Simba SC', short: 'SIM', color: '#DC2626', score: 2 },
+        away: { name: 'Al Ahly', short: 'AHL', color: '#B91C1C', score: 2 },
+        momentum: 52,
+        events: [
+          { min: "19'", team: 'away', type: 'goal', player: 'P. Tau' },
+          { min: "34'", team: 'home', type: 'goal', player: 'K. Denis' },
+          { min: "58'", team: 'away', type: 'goal', player: 'E. Ashour' },
+          { min: "70'", team: 'home', type: 'goal', player: 'S. Ntibazonkiza' },
+        ],
+        stats: [
+          { label: 'Possession', home: '49%', away: '51%', homeVal: 49, awayVal: 51 },
+          { label: 'Shots on Target', home: '5', away: '5', homeVal: 5, awayVal: 5 },
+          { label: 'Corners', home: '6', away: '4', homeVal: 6, awayVal: 4 },
+          { label: 'Fouls', home: '12', away: '10', homeVal: 12, awayVal: 10 },
+        ],
+        h2h: { homeWins: 2, draws: 3, awayWins: 2, recent: ['SIM 2-2 AHL', 'AHL 1-1 SIM', 'SIM 1-0 AHL'] },
+        lineups: {
+          home: ['Manula (GK)', 'Kapombe', 'Inonga', 'Che Malone', 'Hussein', 'Ngoma', 'Kanu', 'Ntibazonkiza', 'Chama', 'Denis', 'Baleke'],
+          away: ['El Shenawy (GK)', 'Hany', 'Abdelmonem', 'Rabia', 'Maâloul', 'Attia', 'Ashour', 'Afsha', 'Tau', 'El Shahat', 'Kahraba']
+        }
+      },
+      {
+        id: 'm3',
+        sport: 'Football',
+        league: 'CAF Champions League',
+        country: 'Africa',
+        flag: '🌍',
+        status: 'Upcoming',
+        minute: 0,
+        displayTime: '21:00',
+        home: { name: 'Young Africans', short: 'YAN', color: '#FACC15', score: 0 },
+        away: { name: 'Mamelodi Sundowns', short: 'MSD', color: '#EAB308', score: 0 },
+        momentum: 50,
+        events: [],
+        stats: [
+          { label: 'Win Prob.', home: '42%', away: '58%', homeVal: 42, awayVal: 58 },
+        ],
+        h2h: { homeWins: 1, draws: 2, awayWins: 1, recent: ['YAN 0-0 MSD', 'MSD 0-0 YAN'] },
+        lineups: {
+          home: ['Diarra (GK)', 'Yao', 'Bacca', 'Job', 'Lomalisa', 'Aucho', 'Mudathir', 'Aziz Ki', 'Pacôme', 'Maxi', 'Mzize'],
+          away: ['Williams (GK)', 'Mudau', 'Kekana', 'Mvala', 'Modiba', 'Mokoena', 'Allende', 'Zwane', 'Ribeiro', 'Shalulile', 'Rayners']
+        }
+      },
+      {
+        id: 'm4',
+        sport: 'Football',
+        league: 'La Liga',
+        country: 'Spain',
+        flag: '🇪🇸',
+        status: 'Live',
+        minute: 39,
+        displayTime: "39'",
+        home: { name: 'Real Madrid', short: 'RMA', color: '#F8FAFC', score: 1 },
+        away: { name: 'FC Barcelona', short: 'BAR', color: '#2563EB', score: 0 },
+        momentum: 61,
+        events: [
+          { min: "22'", team: 'home', type: 'goal', player: 'Vinícius Jr' },
+          { min: "31'", team: 'away', type: 'yellow', player: 'Gavi' },
+        ],
+        stats: [
+          { label: 'Possession', home: '45%', away: '55%', homeVal: 45, awayVal: 55 },
+          { label: 'Shots on Target', home: '4', away: '2', homeVal: 4, awayVal: 2 },
+          { label: 'Corners', home: '3', away: '4', homeVal: 3, awayVal: 4 },
+        ],
+        h2h: { homeWins: 5, draws: 1, awayWins: 4, recent: ['RMA 3-2 BAR', 'BAR 1-2 RMA', 'RMA 2-1 BAR'] },
+        lineups: {
+          home: ['Courtois (GK)', 'Carvajal', 'Rüdiger', 'Militão', 'Mendy', 'Valverde', 'Tchouaméni', 'Bellingham', 'Rodrygo', 'Vinícius Jr', 'Mbappé'],
+          away: ['Ter Stegen (GK)', 'Koundé', 'Araújo', 'Cubarsí', 'Balde', 'Pedri', 'De Jong', 'Gavi', 'Yamal', 'Raphinha', 'Lewandowski']
+        }
+      },
+      {
+        id: 'm5',
+        sport: 'Football',
+        league: 'UEFA Champions League',
+        country: 'Europe',
+        flag: '🇪🇺',
+        status: 'Finished',
+        minute: 90,
+        displayTime: 'FT',
+        home: { name: 'Bayern Munich', short: 'BAY', color: '#DC2626', score: 3 },
+        away: { name: 'PSG', short: 'PSG', color: '#1E3A8A', score: 1 },
+        momentum: 60,
+        events: [
+          { min: "12'", team: 'home', type: 'goal', player: 'H. Kane' },
+          { min: "44'", team: 'away', type: 'goal', player: 'O. Dembélé' },
+          { min: "66'", team: 'home', type: 'goal', player: 'J. Musiala' },
+          { min: "84'", team: 'home', type: 'goal', player: 'L. Sané' },
+        ],
+        stats: [
+          { label: 'Possession', home: '57%', away: '43%', homeVal: 57, awayVal: 43 },
+          { label: 'Shots on Target', home: '8', away: '3', homeVal: 8, awayVal: 3 },
+        ],
+        h2h: { homeWins: 6, draws: 0, awayWins: 2, recent: ['BAY 2-0 PSG', 'PSG 0-1 BAY'] },
+        lineups: {
+          home: ['Neuer (GK)', 'Kimmich', 'Upamecano', 'Kim', 'Davies', 'Goretzka', 'Musiala', 'Olise', 'Sané', 'Gnabry', 'Kane'],
+          away: ['Donnarumma (GK)', 'Hakimi', 'Marquinhos', 'Pacho', 'Mendes', 'Vitinha', 'Zaïre-Emery', 'Neves', 'Dembélé', 'Barcola', 'Ramos']
+        }
+      },
+      {
+        id: 'm6',
+        sport: 'Basketball',
+        league: 'NBA',
+        country: 'USA',
+        flag: '🇺🇸',
+        status: 'Live',
+        minute: 3,
+        displayTime: 'Q3 04:18',
+        home: { name: 'LA Lakers', short: 'LAL', color: '#A855F7', score: 84 },
+        away: { name: 'Boston Celtics', short: 'BOS', color: '#10B981', score: 81 },
+        momentum: 55,
+        events: [
+          { min: 'Q1', team: 'home', type: 'point', player: 'LAL lead 29-26' },
+          { min: 'Q2', team: 'away', type: 'point', player: 'BOS tie at 56-56' },
+          { min: 'Q3', team: 'home', type: 'point', player: 'L. James 3-pointer' },
+        ],
+        stats: [
+          { label: 'FG%', home: '49%', away: '46%', homeVal: 49, awayVal: 46 },
+          { label: '3PT Made', home: '11', away: '13', homeVal: 11, awayVal: 13 },
+          { label: 'Rebounds', home: '34', away: '31', homeVal: 34, awayVal: 31 },
+          { label: 'Assists', home: '21', away: '19', homeVal: 21, awayVal: 19 },
+        ],
+        h2h: { homeWins: 5, draws: 0, awayWins: 5, recent: ['LAL 114-105 BOS', 'BOS 126-115 LAL'] },
+        lineups: {
+          home: ['L. James', 'A. Davis', 'A. Reaves', 'R. Hachimura', 'D. Russell'],
+          away: ['J. Tatum', 'J. Brown', 'K. Porziņģis', 'D. White', 'J. Holiday']
+        }
+      },
+      {
+        id: 'm7',
+        sport: 'Basketball',
+        league: 'EuroLeague',
+        country: 'Europe',
+        flag: '🇪🇺',
+        status: 'Upcoming',
+        minute: 0,
+        displayTime: '22:30',
+        home: { name: 'Olympiacos', short: 'OLY', color: '#EF4444', score: 0 },
+        away: { name: 'Panathinaikos', short: 'PAO', color: '#16A34A', score: 0 },
+        momentum: 50,
+        events: [],
+        stats: [{ label: 'Win Prob.', home: '51%', away: '49%', homeVal: 51, awayVal: 49 }],
+        h2h: { homeWins: 4, draws: 0, awayWins: 4, recent: ['OLY 78-71 PAO', 'PAO 85-80 OLY'] },
+        lineups: { home: ['Walkup', 'Fournier', 'Vezenkov', 'Papanikolaou', 'Fall'], away: ['Sloukas', 'Nunn', 'Osman', 'Hernangómez', 'Lessort'] }
+      },
+      {
+        id: 'm8',
+        sport: 'Tennis',
+        league: 'ATP Tour Finals',
+        country: 'Italy',
+        flag: '🇮🇹',
+        status: 'Live',
+        minute: 2,
+        displayTime: 'Set 3 • 4-3',
+        home: { name: 'C. Alcaraz', short: 'ALC', color: '#F59E0B', score: 1 },
+        away: { name: 'J. Sinner', short: 'SIN', color: '#F97316', score: 1 },
+        momentum: 54,
+        events: [
+          { min: 'Set 1', team: 'home', type: 'point', player: 'Alcaraz 6-4' },
+          { min: 'Set 2', team: 'away', type: 'point', player: 'Sinner 6-3' },
+        ],
+        stats: [
+          { label: 'Aces', home: '8', away: '11', homeVal: 8, awayVal: 11 },
+          { label: '1st Serve %', home: '66%', away: '69%', homeVal: 66, awayVal: 69 },
+          { label: 'Winners', home: '32', away: '29', homeVal: 32, awayVal: 29 },
+        ],
+        h2h: { homeWins: 6, draws: 0, awayWins: 4, recent: ['ALC 3-2 SIN', 'SIN 2-0 ALC'] },
+        lineups: { home: ['C. Alcaraz (ESP)'], away: ['J. Sinner (ITA)'] }
+      },
+      {
+        id: 'm9',
+        sport: 'Cricket',
+        league: 'ICC Test Series',
+        country: 'India',
+        flag: '🇮🇳',
+        status: 'Live',
+        minute: 4,
+        displayTime: 'Day 4 • Ov 62.3',
+        home: { name: 'India', short: 'IND', color: '#3B82F6', score: '284/4' },
+        away: { name: 'Australia', short: 'AUS', color: '#EAB308', score: '312' },
+        momentum: 62,
+        events: [
+          { min: '54.1', team: 'home', type: 'point', player: 'V. Kohli reaches 100*' },
+          { min: '59.4', team: 'away', type: 'yellow', player: 'Wicket! S. Gill c Carey b Cummins' },
+        ],
+        stats: [
+          { label: 'Run Rate', home: '4.55', away: '3.82', homeVal: 54, awayVal: 46 },
+          { label: 'Boundaries', home: '34', away: '29', homeVal: 34, awayVal: 29 },
+        ],
+        h2h: { homeWins: 6, draws: 2, awayWins: 4, recent: ['IND won by 6 wkts', 'AUS won by 10 wkts'] },
+        lineups: { home: ['Rohit', 'Jaiswal', 'Gill', 'Kohli', 'Pant', 'Bumrah'], away: ['Khawaja', 'Labuschagne', 'Smith', 'Head', 'Cummins', 'Starc'] }
+      },
+      {
+        id: 'm10',
+        sport: 'American Football',
+        league: 'NFL',
+        country: 'USA',
+        flag: '🇺🇸',
+        status: 'Upcoming',
+        minute: 0,
+        displayTime: '02:15',
+        home: { name: 'Kansas City Chiefs', short: 'KC', color: '#EF4444', score: 0 },
+        away: { name: 'Buffalo Bills', short: 'BUF', color: '#2563EB', score: 0 },
+        momentum: 50,
+        events: [],
+        stats: [{ label: 'Win Prob.', home: '53%', away: '47%', homeVal: 53, awayVal: 47 }],
+        h2h: { homeWins: 4, draws: 0, awayWins: 3, recent: ['KC 27-24 BUF', 'BUF 20-17 KC'] },
+        lineups: { home: ['P. Mahomes', 'T. Kelce', 'I. Pacheco', 'C. Jones'], away: ['J. Allen', 'D. Kincaid', 'J. Cook', 'V. Miller'] }
+      },
+      {
+        id: 'm11',
+        sport: 'Formula 1',
+        league: 'Abu Dhabi Grand Prix',
+        country: 'UAE',
+        flag: '🇦🇪',
+        status: 'Finished',
+        minute: 58,
+        displayTime: 'FIN • 58/58',
+        home: { name: 'L. Norris (MCL)', short: 'NOR', color: '#F97316', score: 'P1' },
+        away: { name: 'M. Verstappen (RBR)', short: 'VER', color: '#1E40AF', score: 'P2' },
+        momentum: 50,
+        events: [
+          { min: 'Lap 1', team: 'home', type: 'point', player: 'Norris retains lead into Turn 1' },
+          { min: 'Lap 27', team: 'home', type: 'point', player: 'Pit stop - 2.0s clean change' },
+          { min: 'Lap 58', team: 'home', type: 'goal', player: 'Checkered Flag: Norris wins!' },
+        ],
+        stats: [
+          { label: 'Fastest Lap', home: '1:25.8', away: '1:26.1', homeVal: 52, awayVal: 48 },
+        ],
+        h2h: { homeWins: 4, draws: 0, awayWins: 9, recent: ['NOR P1 Abu Dhabi', 'VER P1 Qatar'] },
+        lineups: { home: ['L. Norris', 'O. Piastri'], away: ['M. Verstappen', 'S. Pérez'] }
+      },
+    ];
+
+    const STANDINGS_DATA = {
+      'Premier League': [
+        { pos: 1, team: 'Arsenal', p: 17, pts: 40 },
+        { pos: 2, team: 'Liverpool', p: 16, pts: 38 },
+        { pos: 3, team: 'Man City', p: 17, pts: 36 },
+        { pos: 4, team: 'Chelsea', p: 17, pts: 33 },
+        { pos: 5, team: 'Aston Villa', p: 17, pts: 29 },
+      ],
+      'CAF Champions League': [
+        { pos: 1, team: 'Al Ahly', p: 4, pts: 8 },
+        { pos: 2, team: 'Simba SC', p: 4, pts: 7 },
+        { pos: 3, team: 'Young Africans', p: 4, pts: 6 },
+        { pos: 4, team: 'Mamelodi Sundowns', p: 4, pts: 5 },
+      ],
+      'La Liga': [
+        { pos: 1, team: 'Real Madrid', p: 18, pts: 42 },
+        { pos: 2, team: 'FC Barcelona', p: 18, pts: 40 },
+        { pos: 3, team: 'Atlético Madrid', p: 18, pts: 37 },
+        { pos: 4, team: 'Athletic Club', p: 18, pts: 31 },
+      ],
+      'NBA': [
+        { pos: 1, team: 'Boston Celtics', p: 27, pts: '21-6' },
+        { pos: 2, team: 'Cleveland Cavs', p: 27, pts: '20-7' },
+        { pos: 3, team: 'NY Knicks', p: 26, pts: '17-9' },
+        { pos: 4, team: 'Milwaukee Bucks', p: 26, pts: '16-10' },
+      ]
+    };
+
+    // Reactive App State
+    let matches = JSON.parse(JSON.stringify(INITIAL_MATCHES));
+    let activeSport = 'All';
+    let activeStatus = 'All';
+    let searchQuery = '';
+    let activeLeagueFilter = null;
+    let notificationsEnabled = true;
+    let selectedMatchId = null;
+    let activeModalTab = 'timeline';
+    let favorites = JSON.parse(localStorage.getItem('enScoreFavorites') || '["m1","m2"]');
+    let recentlyUpdatedIds = new Set();
+
+    // DOM Elements
+    const sportTabsEl = document.getElementById('sportTabs');
+    const statusFilterPillsEl = document.getElementById('statusFilterPills');
+    const featuredHeroEl = document.getElementById('featuredHero');
+    const matchesContainerEl = document.getElementById('matchesContainer');
+    const liveCountBadgeEl = document.getElementById('liveCountBadge');
+    const favoritesListEl = document.getElementById('favoritesList');
+    const favCountBadgeEl = document.getElementById('favCountBadge');
+    const pinnedLeaguesListEl = document.getElementById('pinnedLeaguesList');
+    const standingsLeagueSelect = document.getElementById('standingsLeagueSelect');
+    const standingsTableBody = document.getElementById('standingsTableBody');
+    const globalSearchInput = document.getElementById('globalSearch');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const toastContainer = document.getElementById('toastContainer');
+    const lastUpdatedLabel = document.getElementById('lastUpdatedLabel');
+
+    // Initialize Application
+    function init() {
+      renderSportTabs();
+      renderStatusPills();
+      renderPinnedLeagues();
+      renderStandings(standingsLeagueSelect.value);
+      renderAll();
+      bindEvents();
+
+      // Start live match clock & score simulation every 6 seconds
+      setInterval(simulateLiveUpdates, 6000);
+    }
+
+    function bindEvents() {
+      globalSearchInput.addEventListener('input', (e) => {
+        searchQuery = e.target.value.trim().toLowerCase();
+        clearSearchBtn.classList.toggle('hidden', !searchQuery);
+        renderMatches();
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        globalSearchInput.value = '';
+        searchQuery = '';
+        clearSearchBtn.classList.add('hidden');
+        renderMatches();
+      });
+
+      document.getElementById('quickLiveBtn').addEventListener('click', () => {
+        activeStatus = activeStatus === 'Live' ? 'All' : 'Live';
+        renderStatusPills();
+        renderMatches();
+      });
+
+      document.getElementById('notifToggleBtn').addEventListener('click', () => {
+        notificationsEnabled = !notificationsEnabled;
+        document.getElementById('notifDot').classList.toggle('hidden', !notificationsEnabled);
+        showToast(
+          notificationsEnabled ? 'Live Alerts Enabled' : 'Live Alerts Muted',
+          notificationsEnabled ? 'You will receive goal and key event notifications.' : 'Sound & popup alerts are paused.',
+          notificationsEnabled ? 'success' : 'info'
+        );
+      });
+
+      standingsLeagueSelect.addEventListener('change', (e) => {
+        renderStandings(e.target.value);
+      });
+
+      // Mobile sidebar
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      const openSidebar = () => { sidebar.classList.remove('-translate-x-full'); backdrop.classList.remove('hidden'); };
+      const closeSidebar = () => { sidebar.classList.add('-translate-x-full'); backdrop.classList.add('hidden'); };
+      document.getElementById('mobileSidebarToggle').addEventListener('click', openSidebar);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebar);
+      backdrop.addEventListener('click', closeSidebar);
+
+      // Modal close & tabs
+      document.getElementById('matchModalBackdrop').addEventListener('click', closeMatchModal);
+      document.querySelectorAll('.modal-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeModalTab = btn.dataset.tab;
+          updateModalTabs();
+          renderModalBody();
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeMatchModal();
+      });
+    }
+
+    function resetFilters() {
+      activeSport = 'All';
+      activeStatus = 'All';
+      activeLeagueFilter = null;
+      searchQuery = '';
+      globalSearchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      renderSportTabs();
+      renderStatusPills();
+      renderPinnedLeagues();
+      renderMatches();
+    }
+
+    function renderAll() {
+      updateLiveBadge();
+      renderFeaturedHero();
+      renderFavorites();
+      renderMatches();
+      if (selectedMatchId) {
+        renderModalHeader();
+        renderModalBody();
+      }
+    }
+
+    function updateLiveBadge() {
+      const liveCount = matches.filter(m => m.status === 'Live').length;
+      liveCountBadgeEl.textContent = `${liveCount} LIVE`;
+    }
+
+    function renderSportTabs() {
+      sportTabsEl.innerHTML = SPORTS.map(s => {
+        const isActive = activeSport === s.id;
+        return `
+          <button onclick="selectSport('${s.id}')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
+            isActive
+              ? 'bg-broadcast-accent text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'bg-broadcast-surface text-slate-300 border border-broadcast-border hover:bg-broadcast-surfaceHover hover:text-white'
+          }">
+            <i class="fa-solid ${s.icon}"></i>
+            <span>${s.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectSport(sportId) {
+      activeSport = sportId;
+      activeLeagueFilter = null;
+      renderSportTabs();
+      renderPinnedLeagues();
+      renderMatches();
+    }
+
+    function renderStatusPills() {
+      statusFilterPillsEl.innerHTML = STATUS_FILTERS.map(f => {
+        const isActive = activeStatus === f.id;
+        return `
+          <button onclick="selectStatus('${f.id}')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+            isActive
+              ? 'bg-white text-slate-950'
+              : 'bg-broadcast-surface border border-broadcast-border text-slate-300 hover:bg-broadcast-surfaceHover hover:text-white'
+          }">
+            ${f.hasDot ? `<span class="w-2 h-2 rounded-full ${isActive ? 'bg-emerald-600' : 'bg-emerald-400'} live-dot"></span>` : ''}
+            <span>${f.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectStatus(statusId) {
+      activeStatus = statusId;
+      renderStatusPills();
+      renderMatches();
+    }
+
+    function renderPinnedLeagues() {
+      const leagues = [...new Set(matches.map(m => `${m.flag}|${m.league}`))];
+      pinnedLeaguesListEl.innerHTML = leagues.map(item => {
+        const [flag, league] = item.split('|');
+        const isActive = activeLeagueFilter === league;
+        return `
+          <button onclick="toggleLeagueFilter('${league.replace(/'/g, "\\'")}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition ${
+            isActive
+              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+              : 'text-slate-300 hover:bg-broadcast-surfaceHover hover:text-white border border-transparent'
+          }">
+            <span class="truncate"><span class="mr-2">${flag}</span>${league}</span>
+            ${isActive ? '<i class="fa-solid fa-check text-[10px]"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleLeagueFilter(league) {
+      activeLeagueFilter = activeLeagueFilter === league ? null : league;
+      renderPinnedLeagues();
+      renderMatches();
+    }
+
+    function renderStandings(league) {
+      const rows = STANDINGS_DATA[league] || [];
+      standingsTableBody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-broadcast-surfaceHover/60 transition">
+          <td class="py-2 pr-1 font-bold text-slate-400">${r.pos}</td>
+          <td class="py-2 font-semibold text-white truncate max-w-[110px]">${r.team}</td>
+          <td class="py-2 text-center text-slate-400">${r.p}</td>
+          <td class="py-2 text-right font-bold text-emerald-400">${r.pts}</td>
+        </tr>
+      `).join('');
+    }
+
+    function toggleFavorite(matchId, event) {
+      if (event) event.stopPropagation();
+      const idx = favorites.indexOf(matchId);
+      if (idx > -1) {
+        favorites.splice(idx, 1);
+      } else {
+        favorites.push(matchId);
+      }
+      localStorage.setItem('enScoreFavorites', JSON.stringify(favorites));
+      renderFavorites();
+      renderMatches();
+    }
+
+    function renderFavorites() {
+      const favMatches = matches.filter(m => favorites.includes(m.id));
+      favCountBadgeEl.textContent = favMatches.length;
+
+      if (favMatches.length === 0) {
+        favoritesListEl.innerHTML = `<p class="text-xs text-slate-400 py-2">Star any match to pin it here for quick tracking.</p>`;
+        return;
+      }
+
+      favoritesListEl.innerHTML = favMatches.map(m => `
+        <div onclick="openMatchModal('${m.id}')" class="flex items-center justify-between p-2 rounded-xl bg-broadcast-bg/70 hover:bg-broadcast-surfaceHover border border-broadcast-border/60 cursor-pointer transition">
+          <div class="min-w-0 pr-2">
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-white truncate">
+              <span>${m.home.short}</span>
+              <span class="text-emerald-400">${m.home.score} - ${m.away.score}</span>
+              <span>${m.away.short}</span>
+            </div>
+            <div class="text-[10px] text-slate-400 truncate">${m.league}</div>
+          </div>
+          <span class="text-[10px] font-bold shrink-0 ${m.status === 'Live' ? 'text-emerald-400' : 'text-slate-400'}">${m.displayTime}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderFeaturedHero() {
+      const hero = matches.find(m => m.featured) || matches[0];
+      if (!hero) return;
+      const latestEvent = hero.events[hero.events.length - 1];
+      const isUpdated = recentlyUpdatedIds.has(hero.id);
+
+      featuredHeroEl.innerHTML = `
+        <div class="absolute -right-20 -top-20 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="relative z-10">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> Featured Live Match
+              </span>
+              <span class="text-xs text-slate-400 font-medium">${hero.flag} ${hero.league}</span>
+            </div>
+            <button onclick="openMatchModal('${hero.id}')" class="px-3.5 py-1.5 rounded-xl bg-broadcast-bg/80 hover:bg-broadcast-surfaceHover border border-broadcast-border text-xs font-semibold text-white transition flex items-center gap-1.5">
+              <span>Match Center</span>
+              <i class="fa-solid fa-arrow-right text-[10px] text-emerald-400"></i>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 items-center gap-2 sm:gap-6 my-4">
+            <!-- Home Team -->
+            <div class="flex flex-col sm:flex-row items-center justify-end gap-3 text-center sm:text-right">
+              <div>
+                <h2 class="text-lg sm:text-2xl font-black text-white">${hero.home.name}</h2>
+                <p class="text-[11px] text-slate-400 uppercase font-semibold">Home</p>
+              </div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center font-black text-sm sm:text-base text-white shadow-lg border border-white/10" style="background: linear-gradient(135deg, ${hero.home.color}, #0f172a)">
+                ${hero.home.short}
+              </div>
+            </div>
+
+            <!-- Score & Clock -->
+            <div class="flex flex-col items-center justify-center">
+              <div class="text-3xl sm:text-5xl font-black tracking-tight text-white flex items-center gap-2 sm:gap-4 px-3 py-1 ${isUpdated ? 'score-updated' : ''}">
+                <span>${hero.home.score}</span>
+                <span class="text-slate-600 text-2xl sm:text-3xl">:</span>
+                <span>${hero.away.score}</span>
+              </div>
+              <span class="mt-1 px-3 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-extrabold tracking-wide">${hero.displayTime}</span>
+            </div>
+
+            <!-- Away Team -->
+            <div class="flex flex-col-reverse sm:flex-row items-center justify-start gap-3 text-center sm:text-left">
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center font-black text-sm sm:text-base text-white shadow-lg border border-white/10" style="background: linear-gradient(135deg, ${hero.away.color}, #0f172a)">
+                ${hero.away.short}
+              </div>
+              <div>
+                <h2 class="text-lg sm:text-2xl font-black text-white">${hero.away.name}</h2>
+                <p class="text-[11px] text-slate-400 uppercase font-semibold">Away</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Momentum Bar -->
+          <div class="max-w-lg mx-auto mt-5">
+            <div class="flex justify-between text-[11px] font-semibold text-slate-400 mb-1.5">
+              <span>${hero.home.short} Momentum (${hero.momentum}%)</span>
+              <span>${hero.away.short} (${100 - hero.momentum}%)</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden flex">
+              <div class="h-full bg-emerald-500 transition-all duration-700" style="width: ${hero.momentum}%"></div>
+              <div class="h-full bg-sky-500/80 transition-all duration-700" style="width: ${100 - hero.momentum}%"></div>
+            </div>
+          </div>
+
+          ${latestEvent ? `
+            <div class="mt-4 pt-4 border-t border-broadcast-border/70 flex items-center justify-center gap-2 text-xs text-slate-300">
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 font-bold">${latestEvent.min}</span>
+              <span>${eventIcon(latestEvent.type)}</span>
+              <span class="font-semibold text-white">${latestEvent.player}</span>
+              <span class="text-slate-400">(${latestEvent.team === 'home' ? hero.home.short : hero.away.short})</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderMatches() {
+      const filtered = matches.filter(m => {
+        if (activeSport !== 'All' && m.sport !== activeSport) return false;
+        if (activeStatus !== 'All' && m.status !== activeStatus) return false;
+        if (activeLeagueFilter && m.league !== activeLeagueFilter) return false;
+        if (searchQuery) {
+          const hay = `${m.home.name} ${m.away.name} ${m.league} ${m.country} ${m.sport}`.toLowerCase();
+          if (!hay.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        matchesContainerEl.innerHTML = `
+          <div class="bg-broadcast-surface border border-broadcast-border rounded-2xl p-10 text-center">
+            <i class="fa-solid fa-magnifying-glass text-3xl text-slate-500 mb-3"></i>
+            <h3 class="text-base font-bold text-white">No matches found</h3>
+            <p class="text-xs text-slate-400 mt-1 mb-4">Try clearing your search or switching sport/status filters.</p>
+            <button onclick="resetFilters()" class="px-4 py-2 rounded-xl bg-broadcast-accent text-slate-950 text-xs font-bold hover:bg-emerald-400 transition">Reset Filters</button>
+          </div>
+        `;
+        return;
+      }
+
+      // Group matches by league
+      const grouped = filtered.reduce((acc, m) => {
+        const key = `${m.flag}|${m.league}|${m.country}`;
+        if (!acc[key]) acc[key] = [];
+        acc[key].push(m);
+        return acc;
+      }, {});
+
+      matchesContainerEl.innerHTML = Object.entries(grouped).map(([key, list]) => {
+        const [flag, league, country] = key.split('|');
+        return `
+          <div class="bg-broadcast-surface border border-broadcast-border rounded-2xl overflow-hidden shadow-sm">
+            <!-- League Header -->
+            <div class="px-4 py-3 bg-[#121826] border-b border-broadcast-border flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="text-base">${flag}</span>
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-white leading-tight">${league}</h3>
+                  <p class="text-[10px] font-medium uppercase tracking-wider text-slate-400">${country}</p>
+                </div>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-400">${list.length} ${list.length === 1 ? 'Match' : 'Matches'}</span>
+            </div>
+
+            <!-- Match Rows -->
+            <div class="divide-y divide-broadcast-border/60">
+              ${list.map(m => renderMatchRow(m)).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMatchRow(m) {
+      const isFav = favorites.includes(m.id);
+      const isUpdated = recentlyUpdatedIds.has(m.id);
+      const statusColor = m.status === 'Live' ? 'text-emerald-400' : (m.status === 'Finished' ? 'text-slate-400' : 'text-sky-400');
+
+      return `
+        <div onclick="openMatchModal('${m.id}')" class="group px-4 py-3.5 hover:bg-broadcast-surfaceHover transition cursor-pointer flex items-center gap-3 sm:gap-4">
+          <!-- Favorite Star -->
+          <button onclick="toggleFavorite('${m.id}', event)" class="p-1.5 rounded-lg hover:bg-slate-800/80 transition shrink-0" title="Favorite Match">
+            <i class="${isFav ? 'fa-solid text-amber-400' : 'fa-regular text-slate-500 group-hover:text-slate-300'} fa-star text-sm"></i>
+          </button>
+
+          <!-- Status / Clock -->
+          <div class="w-16 sm:w-20 shrink-0 text-center">
+            <div class="text-xs font-extrabold ${statusColor} flex items-center justify-center gap-1.5">
+              ${m.status === 'Live' ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span>' : ''}
+              <span class="truncate">${m.displayTime}</span>
+            </div>
+            <div class="text-[10px] font-medium text-slate-500 uppercase mt-0.5">${m.sport === 'American Football' ? 'NFL' : m.sport}</div>
+          </div>
+
+          <!-- Teams & Scores -->
+          <div class="flex-1 min-w-0 space-y-1.5 ${isUpdated ? 'score-updated' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.home.color}"></span>
+                <span class="text-sm font-semibold text-white truncate">${m.home.name}</span>
+              </div>
+              <span class="text-sm sm:text-base font-black ${m.status === 'Upcoming' ? 'text-slate-600' : 'text-white'} tabular-nums">
+                ${m.status === 'Upcoming' ? '-' : m.home.score}
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.away.color}"></span>
+                <span class="text-sm font-semibold text-slate-200 truncate">${m.away.name}</span>
+              </div>
+              <span class="text-sm sm:text-base font-black ${m.status === 'Upcoming' ? 'text-slate-600' : 'text-white'} tabular-nums">
+                ${m.status === 'Upcoming' ? '-' : m.away.score}
+              </span>
+            </div>
+          </div>
+
+          <!-- Chevron -->
+          <div class="hidden sm:flex items-center justify-center w-7 text-slate-500 group-hover:text-emerald-400 transition">
+            <i class="fa-solid fa-chevron-right text-xs"></i>
+          </div>
+        </div>
+      `;
+    }
+
+    function eventIcon(type) {
+      if (type === 'goal') return '<i class="fa-solid fa-futbol text-emerald-400"></i>';
+      if (type === 'yellow') return '<span class="inline-block w-2.5 h-3.5 rounded-[2px] bg-amber-400"></span>';
+      if (type === 'red') return '<span class="inline-block w-2.5 h-3.5 rounded-[2px] bg-red-500"></span>';
+      return '<i class="fa-solid fa-circle-dot text-sky-400"></i>';
+    }
+
+    // Match Details Modal Logic
+    function openMatchModal(matchId) {
+      selectedMatchId = matchId;
+      activeModalTab = 'timeline';
+      updateModalTabs();
+      renderModalHeader();
+      renderModalBody();
+      document.getElementById('matchModal').classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+    }
+
+    function closeMatchModal() {
+      selectedMatchId = null;
+      document.getElementById('matchModal').classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    function updateModalTabs() {
+      document.querySelectorAll('.modal-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === activeModalTab;
+        btn.classList.toggle('border-broadcast-accent', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+    }
+
+    function renderModalHeader() {
+      const m = matches.find(x => x.id === selectedMatchId);
+      if (!m) return;
+      document.getElementById('modalHeader').innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <span class="text-xs font-semibold text-slate-400">${m.flag} ${m.league} • ${m.country}</span>
+          <button onclick="closeMatchModal()" class="p-1.5 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-3 items-center gap-2 text-center">
+          <div>
+            <div class="w-11 h-11 mx-auto mb-1.5 rounded-xl flex items-center justify-center font-black text-xs text-white" style="background:${m.home.color}">${m.home.short}</div>
+            <div class="font-bold text-sm sm:text-base text-white truncate">${m.home.name}</div>
+          </div>
+          <div>
+            <div class="text-2xl sm:text-4xl font-black text-white tabular-nums">${m.status === 'Upcoming' ? 'VS' : `${m.home.score} - ${m.away.score}`}</div>
+            <span class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${m.status === 'Live' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-300'}">${m.displayTime}</span>
+          </div>
+          <div>
+            <div class="w-11 h-11 mx-auto mb-1.5 rounded-xl flex items-center justify-center font-black text-xs text-white" style="background:${m.away.color}">${m.away.short}</div>
+            <div class="font-bold text-sm sm:text-base text-white truncate">${m.away.name}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModalBody() {
+      const m = matches.find(x => x.id === selectedMatchId);
+      if (!m) return;
+      const body = document.getElementById('modalBody');
+
+      if (activeModalTab === 'timeline') {
+        if (!m.events.length) {
+          body.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">No key events recorded yet. Check back once the match kicks off!</div>`;
+          return;
+        }
+        body.innerHTML = `<div class="space-y-3">` + [...m.events].reverse().map(e => `
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-broadcast-bg border border-broadcast-border/70">
+            <span class="w-12 text-xs font-extrabold text-emerald-400">${e.min}</span>
+            <span class="w-6 text-center">${eventIcon(e.type)}</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold text-white">${e.player}</div>
+              <div class="text-[11px] text-slate-400">${e.team === 'home' ? m.home.name : m.away.name}</div>
+            </div>
+          </div>
+        `).join('') + `</div>`;
+      } else if (activeModalTab === 'stats') {
+        body.innerHTML = `<div class="space-y-4">` + m.stats.map(s => {
+          const total = (s.homeVal + s.awayVal) || 1;
+          const homePct = Math.round((s.homeVal / total) * 100);
+          const awayPct = 100 - homePct;
+          return `
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1.5">
+                <span class="text-white">${s.home}</span>
+                <span class="text-slate-400 uppercase tracking-wider text-[10px]">${s.label}</span>
+                <span class="text-white">${s.away}</span>
+              </div>
+              <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden flex gap-0.5">
+                <div class="h-full bg-emerald-500 rounded-l-full" style="width:${homePct}%"></div>
+                <div class="h-full bg-sky-500 rounded-r-full" style="width:${awayPct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      } else if (activeModalTab === 'h2h') {
+        const h = m.h2h;
+        body.innerHTML = `
+          <div class="grid grid-cols-3 gap-3 text-center mb-4">
+            <div class="p-3 rounded-xl bg-broadcast-bg border border-broadcast-border">
+              <div class="text-2xl font-black text-emerald-400">${h.homeWins}</div>
+              <div class="text-[10px] uppercase text-slate-400 font-semibold">${m.home.short} Wins</div>
+            </div>
+            <div class="p-3 rounded-xl bg-broadcast-bg border border-broadcast-border">
+              <div class="text-2xl font-black text-slate-300">${h.draws}</div>
+              <div class="text-[10px] uppercase text-slate-400 font-semibold">Draws</div>
+            </div>
+            <div class="p-3 rounded-xl bg-broadcast-bg border border-broadcast-border">
+              <div class="text-2xl font-black text-sky-400">${h.awayWins}</div>
+              <div class="text-[10px] uppercase text-slate-400 font-semibold">${m.away.short} Wins</div>
+            </div>
+          </div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Recent Meetings</h4>
+          <div class="space-y-2">
+            ${h.recent.map(r => `<div class="p-3 rounded-xl bg-broadcast-bg border border-broadcast-border/70 text-sm font-semibold text-white text-center">${r}</div>`).join('')}
+          </div>
+        `;
+      } else if (activeModalTab === 'lineups') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="p-3.5 rounded-xl bg-broadcast-bg border border-broadcast-border">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2.5">${m.home.name}</h4>
+              <ul class="space-y-1.5 text-xs text-slate-200">
+                ${m.lineups.home.map((p, i) => `<li class="flex items-center gap-2"><span class="text-slate-500 w-4">${i + 1}.</span>${p}</li>`).join('')}
+              </ul>
+            </div>
+            <div class="p-3.5 rounded-xl bg-broadcast-bg border border-broadcast-border">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2.5">${m.away.name}</h4>
+              <ul class="space-y-1.5 text-xs text-slate-200">
+                ${m.lineups.away.map((p, i) => `<li class="flex items-center gap-2"><span class="text-slate-500 w-4">${i + 1}.</span>${p}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // Real-Time Simulated Clock & Score Engine
+    function simulateLiveUpdates() {
+      recentlyUpdatedIds.clear();
+      const liveMatches = matches.filter(m => m.status === 'Live' && m.sport === 'Football');
+
+      liveMatches.forEach(m => {
+        if (m.minute < 90) {
+          m.minute += 1;
+          m.displayTime = `${m.minute}'`;
+          // Subtle momentum shift
+          const delta = Math.floor(Math.random() * 5) - 2;
+          m.momentum = Math.min(72, Math.max(28, m.momentum + delta));
+        }
+
+        // Occasional goal simulation (~12% chance per tick across live football matches)
+        if (Math.random() < 0.08 && m.minute < 90) {
+          const isHome = Math.random() > 0.45;
+          if (isHome) {
+            m.home.score += 1;
+          } else {
+            m.away.score += 1;
+          }
+          const scorer = isHome ? `${m.home.short} Forward` : `${m.away.short} Striker`;
+          m.events.push({
+            min: `${m.minute}'`,
+            team: isHome ? 'home' : 'away',
+            type: 'goal',
+            player: scorer
+          });
+          recentlyUpdatedIds.add(m.id);
+
+          if (notificationsEnabled) {
+            showToast(
+              `GOAL! ${m.home.short} ${m.home.score} - ${m.away.score} ${m.away.short}`,
+              `${m.league} • ${m.minute}' ${isHome ? m.home.name : m.away.name} scores!`,
+              'goal'
+            );
+          }
+        }
+      });
+
+      // Simulate NBA points tick
+      const nbaMatch = matches.find(m => m.id === 'm6' && m.status === 'Live');
+      if (nbaMatch && Math.random() < 0.5) {
+        const isHome = Math.random() > 0.5;
+        const pts = Math.random() > 0.35 ? 2 : 3;
+        if (isHome) nbaMatch.home.score += pts;
+        else nbaMatch.away.score += pts;
+        recentlyUpdatedIds.add(nbaMatch.id);
+      }
+
+      const now = new Date();
+      lastUpdatedLabel.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      renderAll();
+    }
+
+    function showToast(title, message, type = 'goal') {
+      const toast = document.createElement('div');
+      toast.className = 'toast-enter pointer-events-auto bg-broadcast-surface border border-emerald-500/40 rounded-xl p-3.5 shadow-2xl shadow-black/60 flex items-start gap-3';
+      const iconHtml = type === 'goal'
+        ? '<div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-futbol"></i></div>'
+        : '<div class="w-8 h-8 rounded-lg bg-slate-800 text-sky-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-bell"></i></div>';
+
+      toast.innerHTML = `
+        ${iconHtml}
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-extrabold text-white">${title}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${message}</div>
+        </div>
+      `;
+      toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(100%)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 4500);
+    }
+
+    // Boot application
+    init();
+  </script>
+</body>
+</html>
